@@ -3,6 +3,7 @@ package mcpkit
 import (
 	"context"
 	"fmt"
+	"reflect"
 
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -18,7 +19,7 @@ type Tool[In, Out any] struct {
 	// TransformSchema allows you to override the definition of [mcp.Tool.InputSchema] and [mcp.Tool.OutputSchema].
 	//
 	// If defined, TransformSchema is called by [Tool.Register] and the schemas are built using [jsonschema.For]. If the
-	// type parameter is a pointer it returns ["null", "object"] in the schema definition.
+	// type parameter is a pointer it is dereferenced.
 	//
 	// If undefined, the schemas are built by [mcp.AddTool].
 	TransformSchema func(inputSchema *jsonschema.Schema, outputSchema *jsonschema.Schema)
@@ -26,13 +27,13 @@ type Tool[In, Out any] struct {
 
 func (t Tool[In, Out]) Register(server *mcp.Server) error {
 	if t.TransformSchema != nil {
-		inputSchema, err := jsonschema.For[In](nil)
+		inputSchema, err := schemaFor[In]()
 
 		if err != nil {
 			return fmt.Errorf("Register %q: %w", t.Def.Name, err)
 		}
 
-		outputSchema, err := jsonschema.For[Out](nil)
+		outputSchema, err := schemaFor[Out]()
 
 		if err != nil {
 			return fmt.Errorf("Register %q: %w", t.Def.Name, err)
@@ -74,4 +75,14 @@ func (k *Kit) Run() error {
 	}
 
 	return nil
+}
+
+func schemaFor[T any]() (*jsonschema.Schema, error) {
+	t := reflect.TypeFor[T]()
+
+	if t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+
+	return jsonschema.ForType(t, nil)
 }
